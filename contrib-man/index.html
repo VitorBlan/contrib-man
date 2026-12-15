@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contrib-Man — o Pac-Man das minhas contribuições</title>
+  <meta name="description" content="Jogo no estilo Pac-Man em que o mapa é o calendário de contribuições do GitHub de Vitor Blan.">
+  <meta name="theme-color" content="#07060a">
+  <style>
+    :root{--bg:#07060a;--card:#111017;--line:#221f29;--text:#ecebf0;--muted:#8e8a99;--red:#ff3b3b;--red2:#d10f0f;
+      --mono:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;display:flex;flex-direction:column;align-items:center;
+      background-image:radial-gradient(50rem 25rem at 80% -10%,rgba(209,15,15,.2),transparent 60%)}
+    header{width:100%;max-width:1180px;padding:28px 20px 8px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+    h1{font-size:clamp(1.6rem,4vw,2.4rem);letter-spacing:-.03em}
+    h1 span{color:var(--red)}
+    .sub{color:var(--muted);font-size:.95rem;margin-top:4px}
+    a{color:var(--red)}
+    .hud{width:100%;max-width:1180px;padding:12px 20px;display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+    .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+    .stat small{display:block;font-family:var(--mono);font-size:.68rem;letter-spacing:.06em;color:var(--muted)}
+    .stat b{font-family:var(--mono);font-size:1.25rem}
+    .stat b.red{color:var(--red)}
+    .stage{position:relative;width:100%;max-width:1180px;padding:0 20px}
+    .board{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;overflow:hidden}
+    canvas{display:block;width:100%;height:auto;image-rendering:auto}
+    .overlay{position:absolute;inset:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;
+      background:rgba(7,6,10,.86);border-radius:8px;backdrop-filter:blur(2px);padding:16px}
+    .overlay[hidden]{display:none}
+    .overlay h2{font-size:clamp(1.3rem,3vw,2rem)}
+    .overlay p{color:var(--muted);max-width:520px}
+    .btn{font:inherit;font-weight:600;color:#fff;background:var(--red2);border:0;border-radius:10px;padding:12px 24px;cursor:pointer;
+      box-shadow:0 10px 30px -12px rgba(255,59,59,.7)}
+    .btn:hover{background:var(--red)}
+    .btn:focus-visible{outline:2px solid #fff;outline-offset:3px}
+    .keys{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+    .legend{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:10px;font-family:var(--mono);font-size:.75rem;color:var(--muted)}
+    .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin:0 2px}
+    .pad{display:none;margin:14px auto 0;width:180px;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(2,56px);gap:6px;justify-content:center}
+    .pad button{background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--text);font-size:1.4rem;touch-action:manipulation}
+    .pad button:active{border-color:var(--red);color:var(--red)}
+    .pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+    @media (pointer:coarse){.pad{display:grid}}
+    @media (max-width:700px){.hud{grid-template-columns:repeat(3,1fr)}.hud .stat:nth-child(n+4){display:none}}
+    footer{color:var(--muted);font-size:.8rem;padding:24px 20px;text-align:center}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Contrib<span>-Man</span></h1>
+      <p class="sub">O mapa é o meu calendário de contribuições do GitHub. Cada dia com commits vira uma bolinha.</p>
+    </div>
+    <a href="https://github.com/VitorBlan" target="_blank" rel="noopener">@VitorBlan no GitHub</a>
+  </header>
+
+  <section class="hud" aria-label="Placar">
+    <div class="stat"><small>PONTOS</small><b id="score">0</b></div>
+    <div class="stat"><small>VIDAS</small><b id="lives" class="red">♥♥♥</b></div>
+    <div class="stat"><small>FASE</small><b id="level">1</b></div>
+    <div class="stat"><small>RECORDE</small><b id="best">0</b></div>
+    <div class="stat"><small>CONTRIBUIÇÕES</small><b id="total">—</b></div>
+  </section>
+
+  <main class="stage">
+    <div class="board">
+      <canvas id="game" aria-label="Tabuleiro do jogo"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="ovTitle">Contrib-Man</h2>
+        <p id="ovText">Coma as contribuições do ano e fuja dos fantasmas. Os dias mais intensos são <b>power-ups</b>: com eles, os fantasmas ficam vulneráveis.</p>
+        <button class="btn" id="startBtn">Jogar</button>
+        <p class="keys">Setas ou W A S D para mover · P para pausar · no celular, deslize ou use os botões</p>
+      </div>
+    </div>
+    <div class="legend">
+      <span id="source">Carregando contribuições...</span>
+      <span>menos <i style="background:#4a0f12"></i><i style="background:#8a1216"></i><i style="background:#d10f0f"></i><i style="background:#ff6b6b"></i> mais (power-up)</span>
+    </div>
+    <div class="pad" aria-label="Controles de toque">
+      <button class="up" data-d="up" aria-label="Cima">▲</button>
+      <button class="left" data-d="left" aria-label="Esquerda">◀</button>
+      <button class="down" data-d="down" aria-label="Baixo">▼</button>
+      <button class="right" data-d="right" aria-label="Direita">▶</button>
+    </div>
+  </main>
+
+  <footer>Feito por Vitor Gabriel · dados do GitHub atualizados diariamente</footer>
+
+<script>
+(() => {
+  const USER = "VitorBlan";
+  const ROWS = 7;
+  const COLORS = {bg:"#111017", cell:"#17151d", wall:"#ffd6d6", lv:["#17151d","#4a0f12","#8a1216","#d10f0f","#ff6b6b"]};
+  const POINTS = [0, 10, 20, 50, 100];
+  const DIRS = {up:[0,-1], down:[0,1], left:[-1,0], right:[1,0]};
+  const OPP = {up:"down", down:"up", left:"right", right:"left"};
+  const MESES = ["jan.","fev.","mar.","abr.","mai.","jun.","jul.","ago.","set.","out.","nov.","dez."];
+
+  const cv = document.getElementById("game"), ctx = cv.getContext("2d");
+  const $ = id => document.getElementById(id);
+
+  // ---------- Dados ----------
+  async function loadData(){
+    const tries = [
+      ["contribuicoes.json", "dados oficiais do GitHub"],
+      [`https://github-contributions-api.jogruber.de/v4/${USER}?y=last`, "dados públicos do GitHub"]
+    ];
+    for (const [url, label] of tries){
+      try{
+        const r = await fetch(url, {cache:"no-store"});
+        if (!r.ok) continue;
+        const d = await r.json();
+        const days = (d.contributions || []).filter(x => x && x.date);
+        if (!days.length) continue;
+        days.sort((a,b) => a.date.localeCompare(b.date));
+        const total = d.total?.lastYear ?? d.total ?? days.reduce((s,x) => s + (x.count||0), 0);
+        const upd = d.updated ? " · atualizado em " + new Date(d.updated).toLocaleDateString("pt-BR") : "";
+        return {days: days.slice(-371), total: typeof total === "number" ? total : days.reduce((s,x)=>s+(x.count||0),0), source: label + upd};
+      }catch(e){}
+    }
+    // Demonstração, caso nada carregue
+    const days = [], t = new Date();
+    for (let i = 364; i >= 0; i--){
+      const d = new Date(t); d.setDate(t.getDate() - i);
+      const lv = Math.random() < .55 ? 0 : 1 + Math.floor(Math.random()*4);
+      days.push({date: d.toISOString().slice(0,10), count: lv*2, level: lv});
+    }
+    return {days, total: days.reduce((s,x)=>s+x.count,0), source: "modo demonstração (não foi possível carregar os dados reais)"};
+  }
+
+  // ---------- Aleatório com semente ----------
+  function rng(seed){
+    let h = 1779033703 ^ seed.length;
+    for (let i = 0; i < seed.length; i++){ h = Math.imul(h ^ seed.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+    return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  }
+
+  // ---------- Estado ----------
+  let COLS = 53, grid = [], hWall = [], vWall = [], monthLabels = [];
+  let data, levelNum = 1, score = 0, lives = 3, best = 0, pelletsLeft = 0;
+  let pac, ghosts = [], frightTimer = 0, combo = 0, state = "menu", lastT = 0, deathTimer = 0, popups = [];
+  try { best = +localStorage.getItem("contribman-best") || 0; } catch(e){}
+
+  function buildGrid(){
+    const first = new Date(data.days[0].date + "T12:00:00");
+    const offset = first.getDay();
+    COLS = Math.ceil((data.days.length + offset) / 7);
+    grid = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+    monthLabels = [];
+    let lastMonth = -1;
+    data.days.forEach((d, i) => {
+      const k = i + offset, c = Math.floor(k / 7), r = k % 7;
+      const dt = new Date(d.date + "T12:00:00");
+      grid[r][c] = {level: Math.max(0, Math.min(4, d.level|0)), eaten: false, date: d.date, count: d.count};
+      if (dt.getMonth() !== lastMonth && dt.getDate() <= 7){ lastMonth = dt.getMonth(); monthLabels.push([c, MESES[lastMonth]]); }
+    });
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++)
+      if (!grid[r][c]) grid[r][c] = {level: 0, eaten: true, date: null, count: 0};
+  }
+
+  function buildMaze(seed){
+    const rand = rng(seed);
+    hWall = Array.from({length: ROWS}, () => Array(COLS - 1).fill(true));
+    vWall = Array.from({length: ROWS - 1}, () => Array(COLS).fill(true));
+    const seen = Array.from({length: ROWS}, () => Array(COLS).fill(false));
+    const stack = [[0, 3]]; seen[3][0] = true;
+    while (stack.length){
+      const [c, r] = stack[stack.length - 1];
+      const opts = Object.values(DIRS).map(([dx,dy]) => [c+dx, r+dy, dx, dy]).filter(([x,y]) => x>=0 && y>=0 && x<COLS && y<ROWS && !seen[y][x]);
+      if (!opts.length){ stack.pop(); continue; }
+      const [x, y, dx, dy] = opts[Math.floor(rand() * opts.length)];
+      openWall(c, r, dx, dy); seen[y][x] = true; stack.push([x, y]);
+    }
+    // Mais caminhos (laços) para o jogo fluir
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS - 1; c++) if (rand() < .42) hWall[r][c] = false;
+    for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < COLS; c++) if (rand() < .30) vWall[r][c] = false;
+    // Sem becos sem saída
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++){
+      const open = Object.keys(DIRS).filter(d => canMove(c, r, d));
+      if (open.length <= 1){
+        const closed = Object.entries(DIRS).filter(([d,[dx,dy]]) => !canMove(c,r,d) && c+dx>=0 && r+dy>=0 && c+dx<COLS && r+dy<ROWS);
+        if (closed.length){ const [, [dx,dy]] = closed[Math.floor(rand()*closed.length)]; openWall(c, r, dx, dy); }
+      }
+    }
+    // Corredor central livre para a casa dos fantasmas
+    const mid = Math.floor(COLS / 2);
+    for (let c = mid - 2; c < mid + 2; c++) hWall[3][c] = false;
+  }
+  function openWall(c, r, dx, dy){
+    if (dx === 1) hWall[r][c] = false; else if (dx === -1) hWall[r][c-1] = false;
+    else if (dy === 1) vWall[r][c] = false; else if (dy === -1) vWall[r-1][c] = false;
+  }
+  function canMove(c, r, d){
+    const [dx, dy] = DIRS[d], x = c + dx, y = r + dy;
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return false;
+    if (dx === 1) return !hWall[r][c];
+    if (dx === -1) return !hWall[r][c-1];
+    if (dy === 1) return !vWall[r][c];
+    return !vWall[r-1][c];
+  }
+
+  // ---------- Entidades ----------
+  function makeEntity(c, r, speed){ return {c, r, tc: c, tr: r, t: 1, dir: null, next: null, speed}; }
+  function pos(e){ return [e.c + (e.tc - e.c) * e.t, e.r + (e.tr - e.r) * e.t]; }
+
+  function resetPositions(){
+    const sp = 1 + (levelNum - 1) * .07;
+    pac = makeEntity(0, 3, 6.2 * sp); pac.next = "right"; pac.face = "right";
+    const mid = Math.floor(COLS / 2);
+    const defs = [["#ff3b3b","chase",0],["#ff9ad5","ambush",2.5],["#ffb347","shy",5],["#5ad1ff","chase",8]];
+    ghosts = defs.slice(0, Math.min(4, 2 + levelNum)).map(([color, mode, wait], i) => {
+      const g = makeEntity(mid - 1 + (i % 3), 3, 5.3 * sp); g.color = color; g.mode = mode; g.wait = wait; g.state = "normal"; g.home = [mid, 3];
+      return g;
+    });
+    frightTimer = 0;
+  }
+
+  function newLevel(){
+    buildGrid();
+    buildMaze(`${data.days[data.days.length-1].date}-${levelNum}`);
+    pelletsLeft = 0;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++){
+      const cell = grid[r][c];
+      if (cell.date) cell.eaten = cell.level === 0;
+      if (!cell.eaten) pelletsLeft++;
+    }
+    if (pelletsLeft === 0) { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (grid[r][c].date){ grid[r][c].level = 1; grid[r][c].eaten = false; pelletsLeft++; } }
+    resetPositions(); resize();
+  }
+
+  // ---------- Movimento ----------
+  function step(e, dt, chooser){
+    let move = e.speed * dt;
+    while (move > 0){
+      if (e.t >= 1){
+        e.c = e.tc; e.r = e.tr; e.t = 0;
+        chooser(e);
+        if (!e.dir || !canMove(e.c, e.r, e.dir)){ e.t = 1; return; }
+        const [dx, dy] = DIRS[e.dir]; e.tc = e.c + dx; e.tr = e.r + dy;
+      }
+      const used = Math.min(move, 1 - e.t); e.t += used; move -= used;
+    }
+  }
+  function pacChoose(e){
+    eat(e.c, e.r);
+    if (e.next && canMove(e.c, e.r, e.next)) e.dir = e.next;
+    else if (e.dir && !canMove(e.c, e.r, e.dir)) e.dir = null;
+    if (e.dir) e.face = e.dir;
+  }
+  function ghostChoose(g){
+    if (g.state === "eaten" && g.c === g.home[0] && g.r === g.home[1]){ g.state = "normal"; g.speed = 5.3 * (1 + (levelNum-1)*.07); }
+    let target;
+    const [pc, pr] = [pac.tc, pac.tr];
+    if (g.state === "eaten") target = g.home;
+    else if (g.state === "fright") target = null;
+    else if (g.mode === "ambush"){ const [dx,dy] = DIRS[pac.face || "right"]; target = [pc + dx*4, pr + dy*4]; }
+    else if (g.mode === "shy"){ target = Math.hypot(pc - g.c, pr - g.r) > 6 ? [pc, pr] : [0, ROWS - 1]; }
+    else target = [pc, pr];
+    let opts = Object.keys(DIRS).filter(d => canMove(g.c, g.r, d) && d !== OPP[g.dir]);
+    if (!opts.length) opts = Object.keys(DIRS).filter(d => canMove(g.c, g.r, d));
+    if (!target){ g.dir = opts[Math.floor(Math.random() * opts.length)]; return; }
+    opts.sort((a, b) => dist(g, a, target) - dist(g, b, target));
+    g.dir = (g.state === "normal" && Math.random() < .08 && opts.length > 1) ? opts[1] : opts[0];
+  }
+  function dist(e, d, [tx, ty]){ const [dx, dy] = DIRS[d]; return Math.hypot(e.c + dx - tx, e.r + dy - ty); }
+
+  function eat(c, r){
+    const cell = grid[r][c];
+    if (cell.eaten) return;
+    cell.eaten = true; pelletsLeft--;
+    score += POINTS[cell.level];
+    if (cell.level === 4){
+      frightTimer = Math.max(4, 7 - levelNum * .5); combo = 0;
+      ghosts.forEach(g => { if (g.state !== "eaten"){ g.state = "fright"; g.speed = 3.4; if (g.dir) g.dir = OPP[g.dir]; } });
+    }
+    if (cell.count) popups.push({x: c, y: r, text: `${cell.count}`, life: .7});
+    updateHud();
+    if (pelletsLeft <= 0){ levelNum++; score += 500; state = "between"; showOverlay("Fase concluída! 🎉", `Você comeu todas as contribuições. +500 pontos. Próxima fase: ${levelNum}.`, "Continuar"); }
+  }
+
+  // ---------- Loop ----------
+  function update(dt){
+    if (state === "dying"){ deathTimer -= dt; if (deathTimer <= 0){ if (lives <= 0) gameOver(); else { resetPositions(); state = "playing"; } } return; }
+    if (state !== "playing") return;
+    step(pac, dt, pacChoose);
+    if (frightTimer > 0){ frightTimer -= dt; if (frightTimer <= 0) ghosts.forEach(g => { if (g.state === "fright"){ g.state = "normal"; g.speed = 5.3 * (1 + (levelNum-1)*.07); } }); }
+    const [px, py] = pos(pac);
+    for (const g of ghosts){
+      if (g.wait > 0){ g.wait -= dt; continue; }
+      step(g, dt, ghostChoose);
+      const [gx, gy] = pos(g);
+      if (Math.hypot(px - gx, py - gy) < .6){
+        if (g.state === "fright"){ combo++; const pts = 200 * 2 ** (combo - 1); score += pts; popups.push({x: gx, y: gy, text: `+${pts}`, life: 1}); g.state = "eaten"; g.speed = 11; updateHud(); }
+        else if (g.state === "normal"){ lives--; updateHud(); state = "dying"; deathTimer = 1.2; break; }
+      }
+    }
+    popups.forEach(p => p.life -= dt); popups = popups.filter(p => p.life > 0);
+  }
+
+  // ---------- Desenho ----------
+  let cs = 16, top = 18, view = {x: 0, w: 53};
+  function resize(){
+    const w = cv.parentElement.clientWidth - 28;
+    const minCell = 16;
+    cs = Math.max(minCell, Math.floor(w / COLS));
+    view.w = Math.min(COLS, Math.floor(w / cs));
+    cv.width = view.w * cs * devicePixelRatio; cv.height = (ROWS * cs + top) * devicePixelRatio;
+    cv.style.aspectRatio = `${view.w * cs} / ${ROWS * cs + top}`;
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+  function draw(time){
+    const W = view.w * cs, H = ROWS * cs + top;
+    if (pac){ const [px] = pos(pac); view.x = Math.max(0, Math.min(COLS - view.w, px - view.w / 2)); }
+    ctx.clearRect(0, 0, W, H);
+    ctx.save(); ctx.translate(-view.x * cs, 0);
+    ctx.font = `${Math.max(9, cs * .55)}px ui-monospace, monospace`; ctx.fillStyle = "#8e8a99"; ctx.textBaseline = "top";
+    monthLabels.forEach(([c, m]) => ctx.fillText(m, c * cs + 2, 2));
+    ctx.translate(0, top);
+    const pad = Math.max(1.5, cs * .1);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++){
+      const cell = grid[r][c];
+      ctx.fillStyle = cell.date ? COLORS.cell : "#0d0c12";
+      roundRect(c * cs + pad, r * cs + pad, cs - pad * 2, cs - pad * 2, cs * .18); ctx.fill();
+      if (!cell.eaten){
+        const cx = c * cs + cs / 2, cy = r * cs + cs / 2;
+        if (cell.level === 4){
+          const pulse = .32 + .06 * Math.sin(time / 180);
+          ctx.fillStyle = COLORS.lv[4]; ctx.shadowColor = "#ff3b3b"; ctx.shadowBlur = 10;
+          ctx.beginPath(); ctx.arc(cx, cy, cs * pulse, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+        } else {
+          ctx.fillStyle = COLORS.lv[cell.level];
+          roundRect(c * cs + pad * 1.6, r * cs + pad * 1.6, cs - pad * 3.2, cs - pad * 3.2, cs * .15); ctx.fill();
+          ctx.fillStyle = "rgba(255,230,230,.85)";
+          ctx.beginPath(); ctx.arc(cx, cy, cs * (.07 + cell.level * .035), 0, 7); ctx.fill();
+        }
+      }
+    }
+    // Paredes
+    ctx.strokeStyle = COLORS.wall; ctx.lineWidth = Math.max(1.5, cs * .1); ctx.lineCap = "round";
+    ctx.shadowColor = "rgba(255,59,59,.6)"; ctx.shadowBlur = 6; ctx.beginPath();
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS - 1; c++) if (hWall[r][c]){ ctx.moveTo((c+1)*cs, r*cs + 2); ctx.lineTo((c+1)*cs, (r+1)*cs - 2); }
+    for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < COLS; c++) if (vWall[r][c]){ ctx.moveTo(c*cs + 2, (r+1)*cs); ctx.lineTo((c+1)*cs - 2, (r+1)*cs); }
+    ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,59,59,.35)"; ctx.lineWidth = 1; ctx.strokeRect(.5, .5, COLS * cs - 1, ROWS * cs - 1);
+    // Fantasmas
+    for (const g of ghosts) drawGhost(g, time);
+    // Pac-Man
+    if (pac) drawPac(time);
+    // Pontos flutuantes
+    ctx.font = `bold ${Math.max(10, cs * .55)}px ui-monospace, monospace`; ctx.textAlign = "center";
+    popups.forEach(p => { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = "#fff"; ctx.fillText(p.text, p.x * cs + cs/2, p.y * cs - (1 - p.life) * cs); });
+    ctx.globalAlpha = 1; ctx.textAlign = "left";
+    ctx.restore();
+  }
+  function drawPac(time){
+    const [x, y] = pos(pac), cx = x * cs + cs / 2, cy = y * cs + cs / 2, rad = cs * .4;
+    let mouth = .25 * (1 + Math.sin(time / 60)) / 2 + .03;
+    if (state === "dying") mouth = Math.min(Math.PI, (1.2 - deathTimer) * 3);
+    const ang = {right: 0, down: Math.PI/2, left: Math.PI, up: -Math.PI/2}[pac.face || "right"];
+    ctx.fillStyle = "#ffd60a"; ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, rad, ang + mouth * Math.PI, ang - mouth * Math.PI + Math.PI * 2); ctx.closePath(); ctx.fill();
+  }
+  function drawGhost(g, time){
+    const [x, y] = pos(g), cx = x * cs + cs / 2, cy = y * cs + cs / 2, w = cs * .78, h = cs * .8;
+    const blink = g.state === "fright" && frightTimer < 1.5 && Math.floor(time / 150) % 2;
+    if (g.state !== "eaten"){
+      ctx.fillStyle = g.state === "fright" ? (blink ? "#fff" : "#3b5bff") : g.color;
+      ctx.beginPath(); ctx.arc(cx, cy - h * .1, w / 2, Math.PI, 0);
+      const base = cy + h * .45, n = 3;
+      ctx.lineTo(cx + w/2, base);
+      for (let i = 0; i < n; i++){ const x1 = cx + w/2 - (i + .5) * w / n, x2 = cx + w/2 - (i + 1) * w / n; ctx.lineTo(x1, base - h * .15); ctx.lineTo(x2, base); }
+      ctx.closePath(); ctx.fill();
+    }
+    // Olhos
+    const [dx, dy] = g.dir ? DIRS[g.dir] : [0, 0];
+    ctx.fillStyle = "#fff";
+    [-1, 1].forEach(s => { ctx.beginPath(); ctx.arc(cx + s * w * .2, cy - h * .12, w * .13, 0, 7); ctx.fill(); });
+    ctx.fillStyle = g.state === "fright" ? "#fff" : "#1b1b3a";
+    if (g.state !== "fright") [-1, 1].forEach(s => { ctx.beginPath(); ctx.arc(cx + s * w * .2 + dx * w * .06, cy - h * .12 + dy * w * .06, w * .065, 0, 7); ctx.fill(); });
+  }
+  function roundRect(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+  function loop(t){
+    const dt = Math.min(.05, (t - lastT) / 1000 || 0); lastT = t;
+    update(dt); draw(t);
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- Interface ----------
+  function updateHud(){
+    $("score").textContent = score.toLocaleString("pt-BR");
+    $("lives").textContent = lives > 0 ? "♥".repeat(lives) : "—";
+    $("level").textContent = levelNum;
+    if (score > best){ best = score; try { localStorage.setItem("contribman-best", best); } catch(e){} }
+    $("best").textContent = best.toLocaleString("pt-BR");
+  }
+  function showOverlay(title, text, btn){ $("ovTitle").textContent = title; $("ovText").innerHTML = text; $("startBtn").textContent = btn; $("overlay").hidden = false; $("startBtn").focus(); }
+  function gameOver(){ state = "over"; showOverlay("Fim de jogo", `Você fez <b>${score.toLocaleString("pt-BR")}</b> pontos e chegou à fase ${levelNum}.`, "Jogar de novo"); }
+  function start(){
+    if (state === "over" || state === "menu"){ score = 0; lives = 3; levelNum = 1; newLevel(); }
+    else if (state === "between"){ newLevel(); }
+    updateHud(); $("overlay").hidden = true; state = "playing"; lastT = performance.now();
+  }
+
+  function setDir(d){ if (pac) pac.next = d; if (state === "playing" && pac && pac.dir && d === OPP[pac.dir] && pac.t < 1){ [pac.c, pac.tc] = [pac.tc, pac.c]; [pac.r, pac.tr] = [pac.tr, pac.r]; pac.t = 1 - pac.t; pac.dir = d; pac.face = d; } }
+  const KEYS = {ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right", w:"up", s:"down", a:"left", d:"right", W:"up", S:"down", A:"left", D:"right"};
+  addEventListener("keydown", e => {
+    if (KEYS[e.key]){ if (state === "playing") e.preventDefault(); setDir(KEYS[e.key]); }
+    else if ((e.key === "p" || e.key === "P" || e.key === "Escape") && (state === "playing" || state === "paused")){
+      if (state === "playing"){ state = "paused"; showOverlay("Pausado", "Pressione P ou clique para continuar.", "Continuar"); }
+    } else if (e.key === "Enter" && !$("overlay").hidden){ e.preventDefault(); resumeOrStart(); }
+  });
+  function resumeOrStart(){ if (state === "paused"){ $("overlay").hidden = true; state = "playing"; lastT = performance.now(); } else start(); }
+  $("startBtn").addEventListener("click", resumeOrStart);
+  document.querySelectorAll(".pad button").forEach(b => b.addEventListener("pointerdown", e => { e.preventDefault(); setDir(b.dataset.d); }));
+  let touch = null;
+  cv.addEventListener("touchstart", e => { const t = e.touches[0]; touch = [t.clientX, t.clientY]; }, {passive: true});
+  cv.addEventListener("touchmove", e => { if (state === "playing") e.preventDefault(); }, {passive: false});
+  cv.addEventListener("touchend", e => {
+    if (!touch) return; const t = e.changedTouches[0], dx = t.clientX - touch[0], dy = t.clientY - touch[1];
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 20) setDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up"));
+    touch = null;
+  });
+  addEventListener("resize", () => { if (grid.length) resize(); });
+
+  // ---------- Início ----------
+  loadData().then(d => {
+    data = d;
+    $("total").textContent = d.total.toLocaleString("pt-BR");
+    $("source").textContent = "Fonte: " + d.source;
+    newLevel(); updateHud();
+    requestAnimationFrame(loop);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+name: Atualizar dados
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # atualiza todo dia
+  workflow_dispatch:       # permite rodar manualmente
+
+jobs:
+  dados:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Buscar contribuições no GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOGIN: ${{ github.repository_owner }}
+        run: |
+          gh api graphql -f login="$LOGIN" -f query='
+            query($login: String!) {
+              user(login: $login) {
+                contributionsCollection {
+                  contributionCalendar {
+                    totalContributions
+                    weeks { contributionDays { date contributionCount contributionLevel } }
+                  }
+                }
+              }
+            }' > bruto.json
+          jq '{
+            total: .data.user.contributionsCollection.contributionCalendar.totalContributions,
+            updated: (now | todate),
+            contributions: [
+              .data.user.contributionsCollection.contributionCalendar.weeks[].contributionDays[]
+              | { date, count: .contributionCount,
+                  level: ({"NONE":0,"FIRST_QUARTILE":1,"SECOND_QUARTILE":2,"THIRD_QUARTILE":3,"FOURTH_QUARTILE":4}[.contributionLevel]) }
+            ]
+          }' bruto.json > contribuicoes.json
+          rm bruto.json
+
+      - name: Salvar no repositório
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add contribuicoes.json
+          git diff --cached --quiet || git commit -m "Atualiza contribuições"
+          git push
